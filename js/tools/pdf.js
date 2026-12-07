@@ -76,4 +76,10 @@
         out.replaceChildren(h('div', { class: 'msg info' }, `${cs.length} ${tr('pages', 'पेज')} · ${fmtSize(items.reduce((s, x) => s + x[0].size, 0))}`), h('div', { class: 'pages' }, items.map(([b, n], i) => h('figure', {}, h('img', { src: URL.createObjectURL(b), alt: 'p' + (i + 1) }), h('button', { class: 'btn sec sm block', onclick: () => { const a = h('a', { href: URL.createObjectURL(b), download: n }); a.click(); } }, icon('down', 18), i + 1)))));
       } catch (e) { out.replaceChildren(errBox(PDF_ERR())); } } }), out);
   });
+  TB.register('pdf-rotate', (body) => { let deg = 90; const out = resultBox();
+    body.append(h('div', { class: 'panel' }, field(tr('Rotate every page', 'हर पेज घुमाएँ'), seg([['90', '⟳ 90°'], ['180', '180°'], ['270', '⟲ 90°']], '90', (v) => { deg = +v; }))),
+      drop({ accept: 'application/pdf', hint: tr('Choose a PDF. Sideways scans get fixed in one go.', 'PDF चुनें। तिरछे स्कैन एक बार में सीधे।'), onFiles: async ([f]) => { busy(out); try { const { PDFDocument, degrees } = await lib(); let doc; try { doc = await PDFDocument.load(await readBytes(f)); } catch (e) { throw new Error(PDF_ERR()); }
+        doc.getPages().forEach((pg) => pg.setRotation(degrees((pg.getRotation().angle + deg) % 360)));
+        done(out, f.size, new Blob([await doc.save()], { type: 'application/pdf' }), baseName(f.name) + '-rotated.pdf', h('div', { class: 'msg info' }, doc.getPageCount() + tr(' pages rotated', ' पेज घुमाए'))); } catch (e) { out.replaceChildren(errBox(e)); } } }), out);
+  });
 })();

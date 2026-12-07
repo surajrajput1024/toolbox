@@ -99,4 +99,18 @@
         const z = Math.max(1, zoom.value / 100); cw /= z; ch /= z; const c = canvasOf(img, cw, ch, '#fff'); c.getContext('2d').drawImage(r0, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, c.width, c.height);
         return { blob: await canvasBlob(c, MIME[fmt], 0.92), name: `${baseName(f.name)}-edit.${fmt}`, w: c.width, h: c.height }; } });
   });
+  TB.register('passport-sheet', (body) => { let paper = '4x6'; const copies = TB.num(6, { min: 1, max: 30 }), out = h('div', {});
+    body.append(h('div', { class: 'panel' }, TB.field(TB.tr('Print paper', 'प्रिंट पेपर'), TB.seg([['4x6', '4×6 inch'], ['a4', 'A4']], paper, (v) => { paper = v; copies.value = v === 'a4' ? 30 : 6; })), TB.field(TB.tr('Copies', 'कॉपी'), copies),
+      h('div', { class: 'msg info' }, TB.tr('Standard Indian passport size 35×45 mm at 300 DPI, with cut lines. Print at 100% (no fit-to-page).', 'भारतीय पासपोर्ट साइज़ 35×45 mm, 300 DPI, कटिंग लाइन के साथ। 100% पर प्रिंट करें।'))),
+      TB.drop({ accept: 'image/*', hint: TB.tr('Choose a clear front-facing photo on a plain background.', 'सादे बैकग्राउंड पर सामने से साफ फोटो चुनें।'), onFiles: async ([f]) => { out.replaceChildren(h('progress')); try {
+        const img = await TB.loadImage(f), mm = 300 / 25.4, pw = Math.round(35 * mm), ph = Math.round(45 * mm), gap = Math.round(3 * mm);
+        const [W, H] = paper === 'a4' ? [Math.round(210 * mm), Math.round(297 * mm)] : [1200, 1800];
+        const cols = Math.floor((W - gap) / (pw + gap)), rows = Math.floor((H - gap) / (ph + gap)), n = Math.min(copies.value || 1, cols * rows);
+        const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+        const s = Math.max(pw / img.naturalWidth, ph / img.naturalHeight), sw = pw / s, sh = ph / s, sx = (img.naturalWidth - sw) / 2, sy = Math.max(0, (img.naturalHeight - sh) / 2.6);
+        const ox = (W - (cols * pw + (cols - 1) * gap)) / 2, oy = gap;
+        for (let i = 0; i < n; i++) { const px = ox + (i % cols) * (pw + gap), py = oy + Math.floor(i / cols) * (ph + gap); x.drawImage(img, sx, sy, sw, sh, px, py, pw, ph); x.strokeStyle = '#bbb'; x.lineWidth = 2; x.strokeRect(px - 1, py - 1, pw + 2, ph + 2); }
+        const b = await TB.canvasBlob(c, 'image/jpeg', 0.95); out.replaceChildren(h('div', { class: 'msg info' }, n + TB.tr(' photos on one sheet', ' फोटो एक शीट पर')), h('img', { src: URL.createObjectURL(b), alt: 'sheet', style: 'max-width:100%;border:1px solid #ddd' }), TB.actions(b, TB.baseName(f.name) + '-passport-sheet.jpg'));
+      } catch (e) { out.replaceChildren(TB.errBox(e)); } } }), out);
+  });
 })();
