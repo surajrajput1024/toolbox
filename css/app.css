@@ -81,3 +81,4 @@ body[data-route] #view{min-height:100vh}
 .sg-pad{display:block;width:100%;height:auto;aspect-ratio:3/1;background:#fff;border:1px dashed var(--bd);border-radius:12px;touch-action:none;cursor:crosshair;margin-top:10px}
 .sg-prev{min-height:90px;display:grid;place-items:center;background:#fff;border:1px dashed var(--bd);border-radius:12px;margin:10px 0;padding:8px;color:#555}.sg-prev img{max-width:100%;max-height:120px}.sg-prev.chk{background:repeating-conic-gradient(#e4e4e4 0 25%,#fff 0 50%) 0 0/16px 16px}
 .sg-fonts button{font-size:1.5rem;color:#111}.sg-chk{display:flex;align-items:center;gap:8px;margin-top:10px;min-height:44px}.sg-chk input{width:22px;height:22px}
+.sg-batch{display:grid;gap:10px}.sg-bf{display:grid;gap:6px;padding-top:10px;border-top:1px solid var(--bd)}.sg-bf small{color:var(--mut)}.sg-res{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--bd)}.sg-res b{word-break:break-all}

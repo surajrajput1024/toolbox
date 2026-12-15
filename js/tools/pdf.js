@@ -145,12 +145,12 @@
 
   TB.register('pdf-sign', (body) => {
     const Lg = window.Logic, out = resultBox(), pagesEl = h('div', { class: 'sg-pages' }), scroller = h('div', { class: 'sg-scroll' }, pagesEl), editor = h('div', { hidden: true });
-    let file = null, bytes = null, pages = [], items = [], sigs = [], armed = null, sel = null, zoom = 1, io = null, queue = Promise.resolve(), uid = 0;
+    let file = null, bytes = null, extras = [], skipped = [], ov = new Map(), pages = [], items = [], sigs = [], armed = null, sel = null, zoom = 1, io = null, queue = Promise.resolve(), uid = 0;
     const mctx = document.createElement('canvas').getContext('2d');
     const textW = (t, fs) => { mctx.font = `${fs}px Helvetica, Arial, sans-serif`; return mctx.measureText(t || ' ').width + fs * 0.3; };
     const dfmt = h('select', { class: 'in', 'aria-label': tr('Date format', 'तारीख का फॉर्मेट') }, ['dmy', 'dmy-', 'mon', 'long', 'mdy', 'ymd'].map((v) => h('option', { value: v }, Lg.formatDate(new Date(), v))));
     const hint = h('div', { class: 'msg info sg-hint', hidden: true }), chips = h('div', { class: 'sg-chips' }), count = h('span', { class: 'sg-count' });
-    const dl = h('button', { class: 'btn block', type: 'button', disabled: true, onclick: exportPdf }, icon('down', 20), tr('Download signed PDF', 'साइन की हुई PDF डाउनलोड करें'));
+    const dl = h('button', { class: 'btn block', type: 'button', disabled: true, onclick: exportPdf }, icon('down', 20), tr('Sign and download', 'साइन करके डाउनलोड करें'));
 
     // ---- page rendering (lazy, only near the viewport) ----
     function draw(P) {
@@ -160,8 +160,8 @@
     }
     function free(P) { if (P.drawn) { P.cv.width = P.cv.height = 0; P.drawn = false; } }
 
-    async function load(f) {
-      out.replaceChildren(h('progress'));
+    async function load(fl) {
+      const f = fl[0]; out.replaceChildren(h('progress'));
       try {
         const data = await readBytes(f), doc = await (await pjs()).getDocument({ data: data.slice() }).promise, ps = [];
         for (let i = 1; i <= doc.numPages; i++) { const page = await doc.getPage(i), vp = page.getViewport({ scale: 1 }); ps.push({ i: i - 1, page, vw: vp.width, vh: vp.height, s: 1, seen: false, drawn: false, busy: false }); }
@@ -171,10 +171,26 @@
           new ResizeObserver(() => { P.s = P.el.clientWidth / P.vw; P.el.style.setProperty('--s', P.s); }).observe(P.el);
           P.el.addEventListener('click', (e) => onPageClick(e, P)); io.observe(P.el); pagesEl.append(h('div', {}, h('div', { class: 'sg-n' }, (P.i + 1) + ' / ' + pages.length), P.el)); });
         picker.hidden = true; editor.hidden = false; out.replaceChildren(); paintBar();
-        h0.textContent = f.name;
+        h0.textContent = f.name; await setBatch(fl.slice(1));
       } catch (e) { out.replaceChildren(errBox(PDF_ERR())); }
     }
-    function reset() { if (io) io.disconnect(); pagesEl.replaceChildren(); pages = []; items = []; sel = null; armed = null; zoom = 1; pagesEl.style.width = ''; zoomLbl.textContent = '100%'; out.replaceChildren(); }
+    /** Other files of a batch: same placements are applied to each (page n from the start, or from the end for different lengths). */
+    async function setBatch(list) {
+      const { PDFDocument } = await lib(); extras = []; skipped = []; ov = new Map();
+      for (const f of list) { try { const data = await readBytes(f), d = await PDFDocument.load(data); extras.push({ f, data, n: d.getPageCount() }); } catch (e) { skipped.push(f.name); } }
+      modeSel.value = extras.every((x) => x.n === pages.length) ? 'start' : 'end'; paintBatch();
+    }
+    function paintBatch() {
+      batch.hidden = !extras.length && !skipped.length; if (batch.hidden) return;
+      const texts = items.filter((i) => i.kind === 'text');
+      batch.replaceChildren(h('b', {}, tr(`Apply to ${extras.length + 1} files`, `${extras.length + 1} फाइलों पर लगाएँ`)),
+        h('p', { class: 'sg-note' }, tr('Everything you place on the first PDF is copied to the same spot in every other file. Fill the boxes below only where a text or date must differ per file; empty = same as the first file.', 'पहली PDF पर जो भी लगाएँगे वही बाकी सभी फाइलों में उसी जगह लगेगा। जिस फाइल में तारीख या टेक्स्ट अलग चाहिए, वहीं नीचे लिखें; खाली = पहली फाइल जैसा।')),
+        field(tr('Match pages by', 'पेज ऐसे मिलाएँ'), modeSel),
+        skipped.length ? h('div', { class: 'msg err' }, tr('Skipped (unreadable or password-protected): ', 'छोड़ी गईं (पढ़ी नहीं गईं या पासवर्ड वाली): ') + skipped.join(', ')) : null,
+        ...extras.map((x, k) => h('div', { class: 'sg-bf' }, h('b', {}, x.f.name), h('small', {}, ` · ${x.n} ${tr('pages', 'पेज')}`),
+          ...texts.map((t) => { const cur = (ov.get(k) || {})[t.id] || ''; return h('input', { class: 'in', value: cur, placeholder: t.text, 'aria-label': `${x.f.name}: ${t.text}`, oninput: (e) => { const o = ov.get(k) || {}; o[t.id] = e.target.value; ov.set(k, o); } }); }))));
+    }
+    function reset() { extras = []; skipped = []; ov = new Map(); batch.hidden = true; if (io) io.disconnect(); pagesEl.replaceChildren(); pages = []; items = []; sel = null; armed = null; zoom = 1; pagesEl.style.width = ''; zoomLbl.textContent = '100%'; out.replaceChildren(); }
 
     // ---- items ----
     const layout = (it) => { const st = it.el.style; st.left = `calc(var(--s) * ${it.x}px)`; st.top = `calc(var(--s) * ${it.y}px)`; st.width = `calc(var(--s) * ${it.w}px)`; st.height = `calc(var(--s) * ${it.h}px)`; if (it.kind === 'text') st.fontSize = `calc(var(--s) * ${it.fs}px)`; };
@@ -219,46 +235,62 @@
       hint.hidden = !armed; hint.replaceChildren(tr('Tap the page where it should go. ', 'जहाँ लगाना है, पेज पर वहाँ टैप करें। '), h('button', { class: 'btn sec sm', type: 'button', onclick: () => arm(null) }, tr('Cancel', 'रद्द करें')));
       chips.hidden = !!armed || !sigs.length; chips.replaceChildren(...sigs.map((s) => h('span', { class: 'sg-chip' }, h('button', { type: 'button', 'aria-label': tr('Place this signature', 'यह हस्ताक्षर लगाएँ'), onclick: () => arm({ kind: 'sig', sig: s }) }, h('img', { src: s.url, alt: '' })),
         h('button', { type: 'button', class: 'rm', 'aria-label': tr('Remove from list', 'सूची से हटाएँ'), onclick: () => { sigs = sigs.filter((q) => q !== s); paintBar(); } }, '✕'))));
-      dl.disabled = !items.length; count.textContent = items.length + tr(' placed', ' लगे हैं');
+      paintBatch(); dl.disabled = !items.length; count.textContent = items.length + tr(' placed', ' लगे हैं');
     }
     function setZoom(z) { zoom = clamp(z, 1, 3); pagesEl.style.width = zoom * 100 + '%'; zoomLbl.textContent = Math.round(zoom * 100) + '%'; pages.forEach((P) => { free(P); if (P.seen) draw(P); }); }
 
     // ---- export ----
+    /** Stamp every item onto one PDF. Positions scale by page size, so batch files with other page sizes still line up. textOf(item) gives the text to write. */
+    async function stamp(srcBytes, textOf) {
+      const { PDFDocument, StandardFonts, rgb, degrees } = await lib(); let doc; try { doc = await PDFDocument.load(srcBytes); } catch (e) { throw new Error(PDF_ERR()); }
+      const font = await doc.embedFont(StandardFonts.Helvetica), pgs = doc.getPages(), n = pgs.length, emb = new Map(), used = new Set(), byEnd = modeSel.value === 'end'; let miss = 0;
+      for (const it of items) {
+        const idx = byEnd ? n - (pages.length - it.P.i) : it.P.i; if (idx < 0 || idx >= n) { miss++; continue; }
+        const pg = pgs[idx], cb = pg.getCropBox(), rot = ((pg.getRotation().angle % 360) + 360) % 360, sideways = rot === 90 || rot === 270, vw = sideways ? cb.height : cb.width, sx = vw / it.P.vw, sy = (sideways ? cb.width : cb.height) / it.P.vh;
+        const base = { cx: cb.x, cy: cb.y, cw: cb.width, ch: cb.height, rot, vx: it.x * sx }; let img = null, w = it.w * sx, ht = it.h * sx;
+        if (it.kind === 'sig') { if (!emb.has(it.sig)) emb.set(it.sig, await doc.embedPng(await readBytes(it.sig.blob))); img = emb.get(it.sig); }
+        else { const text = textOf(it), fs = it.fs * sx; if (!text.trim()) continue;
+          let ok = true; try { font.encodeText(text); } catch (e) { ok = false; }
+          if (ok) { const q = Lg.viewToPdf({ ...base, vy: it.y * sy + fs * 0.93 }); pg.drawText(text, { x: q.x, y: q.y, size: fs, font, color: rgb(0, 0, 0), rotate: degrees(q.angle) }); used.add(idx); continue; }
+          // glyphs Helvetica cannot encode (Hindi etc.): draw the text as a transparent image instead
+          const k = 4, c = document.createElement('canvas'), f = `${fs * k}px Helvetica, Arial, "Noto Sans Devanagari", sans-serif`, m = c.getContext('2d'); m.font = f; c.width = Math.ceil(m.measureText(text).width) + 4; c.height = Math.ceil(fs * 1.2 * k);
+          const x = c.getContext('2d'); x.font = f; x.fillStyle = '#000'; x.fillText(text, 0, fs * 0.93 * k); img = await doc.embedPng(await readBytes(await canvasBlob(c, 'image/png'))); w = c.width / k; ht = c.height / k; }
+        const q = Lg.viewToPdf({ ...base, vy: it.y * sy + ht }); pg.drawImage(img, { x: q.x, y: q.y, width: w, height: ht, rotate: degrees(q.angle) }); used.add(idx);
+      }
+      return { blob: new Blob([await doc.save()], { type: 'application/pdf' }), pagesUsed: used.size, miss };
+    }
     async function exportPdf() {
       if (!items.length) return;
       dl.disabled = true; out.replaceChildren(h('progress'));
       try {
-        const { PDFDocument, StandardFonts, rgb, degrees } = await lib(); let doc; try { doc = await PDFDocument.load(bytes); } catch (e) { throw new Error(PDF_ERR()); }
-        const font = await doc.embedFont(StandardFonts.Helvetica), pgs = doc.getPages(), emb = new Map(), usedPages = new Set();
-        for (const it of items) {
-          const pg = pgs[it.P.i], cb = pg.getCropBox(), rot = pg.getRotation().angle, base = { cx: cb.x, cy: cb.y, cw: cb.width, ch: cb.height, rot, vx: it.x };
-          let img = null, w = it.w, ht = it.h;
-          if (it.kind === 'sig') { if (!emb.has(it.sig)) emb.set(it.sig, await doc.embedPng(await readBytes(it.sig.blob))); img = emb.get(it.sig); }
-          else { if (!it.text.trim()) continue;
-            let ok = true; try { font.encodeText(it.text); } catch (e) { ok = false; }
-            if (ok) { const q = Lg.viewToPdf({ ...base, vy: it.y + it.fs * 0.93 }); pg.drawText(it.text, { x: q.x, y: q.y, size: it.fs, font, color: rgb(0, 0, 0), rotate: degrees(q.angle) }); usedPages.add(it.P.i); continue; }
-            // glyphs Helvetica cannot encode (Hindi etc.): draw the text as a transparent image instead
-            const k = 4, c = document.createElement('canvas'), f = `${it.fs * k}px Helvetica, Arial, "Noto Sans Devanagari", sans-serif`, m = c.getContext('2d'); m.font = f; c.width = Math.ceil(m.measureText(it.text).width) + 4; c.height = Math.ceil(it.fs * 1.2 * k);
-            const x = c.getContext('2d'); x.font = f; x.fillStyle = '#000'; x.fillText(it.text, 0, it.fs * 0.93 * k); img = await doc.embedPng(await readBytes(await canvasBlob(c, 'image/png'))); w = c.width / k; ht = c.height / k; }
-          const q = Lg.viewToPdf({ ...base, vy: it.y + ht }); pg.drawImage(img, { x: q.x, y: q.y, width: w, height: ht, rotate: degrees(q.angle) }); usedPages.add(it.P.i);
-        }
-        const blob = new Blob([await doc.save()], { type: 'application/pdf' });
-        out.replaceChildren(h('div', { class: 'msg info' }, `${items.length} ${tr('items on', 'चीज़ें,')} ${usedPages.size} ${tr('page(s). Check the result, then download.', 'पेज पर। देखकर डाउनलोड करें।')}`), actions(blob, baseName(file.name) + '-signed.pdf')); out.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const r = await stamp(bytes, (it) => it.text); const jobs = [{ name: baseName(file.name) + '-signed.pdf', ...r }], fails = [];
+        for (let k = 0; k < extras.length; k++) { const x = extras[k], o = ov.get(k) || {};
+          try { jobs.push({ name: baseName(x.f.name) + '-signed.pdf', ...(await stamp(x.data, (it) => (o[it.id] && o[it.id].trim()) || it.text)) }); } catch (e) { fails.push(x.f.name); } }
+        const note = (j) => j.miss ? h('div', { class: 'msg err' }, tr(`${j.miss} item(s) skipped: that file has no such page.`, `${j.miss} चीज़ें छूटीं: उस फाइल में वह पेज नहीं है।`)) : null;
+        if (jobs.length === 1) { out.replaceChildren(h('div', { class: 'msg info' }, `${items.length} ${tr('items on', 'चीज़ें,')} ${r.pagesUsed} ${tr('page(s). Check the result, then download.', 'पेज पर। देखकर डाउनलोड करें।')}`), note(r), actions(r.blob, jobs[0].name)); }
+        else {
+          const seen = new Set(), uniq = jobs.map((j, i) => { let nm = j.name; while (seen.has(nm)) nm = nm.replace(/\.pdf$/, `-${i + 1}.pdf`); seen.add(nm); return { ...j, name: nm }; });
+          const zip = new Blob([Lg.zipStore(await Promise.all(uniq.map(async (j) => ({ name: j.name, data: await readBytes(j.blob) }))))], { type: 'application/zip' });
+          out.replaceChildren(h('div', { class: 'msg info' }, tr(`${uniq.length} signed PDFs ready. Check them, then download.`, `${uniq.length} साइन की हुई PDF तैयार हैं। देखकर डाउनलोड करें।`)), actions(zip, 'signed-pdfs.zip'),
+            fails.length ? h('div', { class: 'msg err' }, tr('Could not sign: ', 'साइन नहीं हो सकीं: ') + fails.join(', ')) : null,
+            ...uniq.map((j) => h('div', { class: 'sg-res' }, h('b', {}, j.name), note(j), actions(j.blob, j.name)))); }
+        out.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } catch (e) { out.replaceChildren(errBox(e)); }
       dl.disabled = !items.length;
     }
 
     // ---- UI ----
-    const zoomLbl = h('b', { class: 'sg-z' }, '100%'), h0 = h('b', { class: 'sg-file' });
+    const zoomLbl = h('b', { class: 'sg-z' }, '100%'), h0 = h('b', { class: 'sg-file' }), batch = h('div', { class: 'panel sg-batch', hidden: true }),
+      modeSel = h('select', { class: 'in', onchange: () => {} }, h('option', { value: 'start' }, tr('Page number from the start', 'शुरू से पेज नंबर')), h('option', { value: 'end' }, tr('Page number from the end (files of different length)', 'आखिर से पेज नंबर (अलग लंबाई की फाइलें)')));
     const bar = h('div', { class: 'sg-bar' }, h('div', { class: 'row' },
       h('button', { class: 'btn', type: 'button', onclick: newSig }, icon('pen', 20), tr('Signature', 'हस्ताक्षर')),
       h('button', { class: 'btn sec', type: 'button', onclick: () => arm({ kind: 'date' }) }, icon('clock', 20), tr('Date', 'तारीख')),
       h('button', { class: 'btn sec', type: 'button', onclick: () => arm({ kind: 'text' }) }, icon('case', 20), tr('Text', 'टेक्स्ट'))), hint, chips);
-    const picker = drop({ accept: 'application/pdf', hint: tr('Choose the PDF to sign. Nothing is uploaded.', 'साइन करने वाली PDF चुनें। कुछ अपलोड नहीं होता।'), onFiles: ([f]) => load(f) });
+    const picker = drop({ accept: 'application/pdf', hint: tr('Choose one PDF, or several to sign them all the same way. Nothing is uploaded.', 'एक PDF चुनें, या कई एक साथ साइन करने के लिए। कुछ अपलोड नहीं होता।'), multiple: true, onFiles: (fl) => load(fl) });
     const opts = h('div', { class: 'panel sg-opts' }, h('div', { class: 'row' }, field(tr('Date format', 'तारीख का फॉर्मेट'), dfmt), field(tr('Zoom', 'ज़ूम'), h('div', { class: 'sg-zoom' }, h('button', { class: 'btn sec sm', type: 'button', 'aria-label': tr('Zoom out', 'छोटा'), onclick: () => setZoom(zoom - 0.5) }, '−'), zoomLbl, h('button', { class: 'btn sec sm', type: 'button', 'aria-label': tr('Zoom in', 'बड़ा'), onclick: () => setZoom(zoom + 0.5) }, '+')))),
       h('p', { class: 'sg-note' }, tr('Add as many signatures, dates and text boxes as you need. Drag to move, use the corner dot to resize. Date and text boxes stay editable as plain text. This puts your signature image on the PDF; it is not a certificate-based digital signature.',
         'जितने चाहें हस्ताक्षर, तारीख और टेक्स्ट जोड़ें। खिसकाने के लिए खींचें, कोने के बिंदु से साइज़ बदलें। तारीख और टेक्स्ट को आप सादे टेक्स्ट की तरह बदल सकते हैं। यह PDF पर आपके हस्ताक्षर की फोटो लगाता है; यह सर्टिफिकेट वाला डिजिटल सिग्नेचर नहीं है।')));
-    editor.append(h('div', { class: 'row sg-top' }, h0, h('button', { class: 'btn sec sm', type: 'button', onclick: () => { reset(); editor.hidden = true; picker.hidden = false; } }, tr('Another PDF', 'दूसरी PDF'))), bar, opts, scroller, count, dl);
+    editor.append(h('div', { class: 'row sg-top' }, h0, h('button', { class: 'btn sec sm', type: 'button', onclick: () => { reset(); editor.hidden = true; picker.hidden = false; } }, tr('Another PDF', 'दूसरी PDF'))), bar, opts, batch, scroller, count, dl);
     editor.addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) arm(null); });
     body.append(picker, editor, out); bar.style.top = ((document.querySelector('.top') || {}).offsetHeight || 68) + 'px';
   });

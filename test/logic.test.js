@@ -35,6 +35,11 @@ assert.strictEqual(L.formatDate(new Date(2026, 11, 5), 'long'), '5 December 2026
   assert.deepStrictEqual(at(270, 0, 200), [10, 120, 270]);  // view bottom-left = page top-left
   assert.strictEqual(L.viewToPdf({ ...b, rot: -90, vx: 0, vy: 200 }).angle, 270); }
 
+assert.strictEqual(L.crc32(T.encode('123456789')), 0xCBF43926);
+{ const z = L.zipStore([{ name: 'a.txt', data: T.encode('hello') }, { name: 'b/नाम.txt', data: T.encode('world!') }]), v = new DataView(z.buffer);
+  assert.strictEqual(v.getUint32(0, true), 0x04034b50); assert.strictEqual(v.getUint32(z.length - 22, true), 0x06054b50); assert.strictEqual(v.getUint16(z.length - 12, true), 2); // 2 entries
+  fs.writeFileSync(require('os').tmpdir() + '/tb-zip-test.zip', z); }
+
 (async () => {
   assert.strictEqual(await L.shaHex('SHA-256', T.encode('abc')), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   assert.strictEqual(await L.shaHex('SHA-1', T.encode('abc')), 'a9993e364706816aba3e25717850c26c9cd0d89d');
