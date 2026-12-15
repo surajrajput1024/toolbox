@@ -13,6 +13,7 @@
     T('img-crop', 'img', 'crop', 'Crop & rotate', 'क्रॉप और रोटेट', 'Crop to ratio, rotate, flip', 'क्रॉप, घुमाएँ, पलटें', 'crop rotate flip'),
     T('passport-sheet', 'img', 'user', 'Passport photo print sheet', 'पासपोर्ट फोटो प्रिंट शीट', '35×45 mm copies on 4×6 or A4', '4×6 या A4 पर 35×45 mm कॉपी', 'passport size photo print sheet 4x6 a4 35x45'),
     T('signature', 'img', 'pen', 'Signature resize', 'हस्ताक्षर रिसाइज़', 'Signature size for forms', 'फॉर्म के लिए हस्ताक्षर साइज़', 'signature sign hastakshar'),
+    T('pdf-sign', 'pdf', 'pen', 'Sign PDF (e-sign)', 'PDF पर साइन करें', 'Add signatures, dates and text', 'हस्ताक्षर, तारीख और टेक्स्ट जोड़ें', 'sign pdf esign e-sign signature adobe docusign fill date text hastakshar'),
     T('pdf-from-images', 'pdf', 'imgpdf', 'Images to PDF', 'फोटो से PDF', 'Combine photos into one PDF', 'फोटो जोड़कर एक PDF', 'jpg to pdf image convert'),
     T('pdf-merge', 'pdf', 'merge', 'Merge PDF', 'PDF जोड़ें', 'Join PDFs in order', 'कई PDF को एक करें', 'merge combine join'),
     T('pdf-split', 'pdf', 'split', 'Split / extract pages', 'PDF पेज अलग करें', 'Keep only pages you pick', 'चुने हुए पेज निकालें', 'split extract pages delete'),
